@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tank 1990 - 100 Stages</title>
+  <style>
+    body {
+      margin: 0;
+      background: black;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+      overflow: hidden;
+    }
+    canvas {
+      border: 2px solid #555;
+      background: #111;
+    }
+    #levelDisplay {
+      position: absolute;
+      top: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      color: white;
+      font-family: monospace;
+      font-size: 20px;
+    }
+  </style>
+</head>
+<body>
+  <div id="levelDisplay">Level: 1</div>
+  <canvas id="gameCanvas" width="480" height="480"></canvas>
+  <script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const levelDisplay = document.getElementById('levelDisplay');
+
+    const gridSize = 24;
+    const tileCount = canvas.width / gridSize;
+
+    const player = {
+      x: gridSize * 5,
+      y: gridSize * 10,
+      size: gridSize - 4,
+      speed: 2,
+      direction: 'UP',
+    };
+
+    const bullets = [];
+    const enemies = [];
+    const keys = {};
+
+    let currentLevel = 1;
+    const maxLevels = 100;
+
+    // Generate dummy levels (each level has increasing enemies)
+    const levels = Array.from({ length: maxLevels }, (_, i) => ({
+      enemies: i + 1,
+    }));
+
+    function startLevel(level) {
+      enemies.length = 0;
+      for (let i = 0; i < levels[level - 1].enemies; i++) {
+        enemies.push({
+          x: Math.random() * (canvas.width - gridSize),
+          y: Math.random() * (canvas.height / 2),
+          size: gridSize - 6,
+          speed: 1 + Math.random() * 0.5,
+          direction: 'DOWN',
+        });
+      }
+      levelDisplay.textContent = `Level: ${level}`;
+    }
+
+    document.addEventListener('keydown', (e) => (keys[e.key] = true));
+    document.addEventListener('keyup', (e) => (keys[e.key] = false));
+
+    function movePlayer() {
+      if (keys['ArrowUp']) {
+        player.y -= player.speed;
+        player.direction = 'UP';
+      }
+      if (keys['ArrowDown']) {
+        player.y += player.speed;
+        player.direction = 'DOWN';
+      }
+      if (keys['ArrowLeft']) {
+        player.x -= player.speed;
+        player.direction = 'LEFT';
+      }
+      if (keys['ArrowRight']) {
+        player.x += player.speed;
+        player.direction = 'RIGHT';
+      }
+
+      player.x = Math.max(0, Math.min(canvas.width - player.size, player.x));
+      player.y = Math.max(0, Math.min(canvas.height - player.size, player.y));
+    }
+
+    function shoot() {
+      if (keys[' ']) {
+        if (bullets.length < 5) {
+          bullets.push({
+            x: player.x + player.size / 2 - 2,
+            y: player.y + player.size / 2 - 2,
+            direction: player.direction,
+            speed: 5,
+          });
+        }
+      }
+    }
+
+    function updateBullets() {
+      for (let i = bullets.length - 1; i >= 0; i--) {
+        const b = bullets[i];
+        if (b.direction === 'UP') b.y -= b.speed;
+        if (b.direction === 'DOWN') b.y += b.speed;
+        if (b.direction === 'LEFT') b.x -= b.speed;
+        if (b.direction === 'RIGHT') b.x += b.speed;
+
+        // Collision detection with enemies
+        for (let j = enemies.length - 1; j >= 0; j--) {
+          const e = enemies[j];
+          if (
+            b.x < e.x + e.size &&
+            b.x + 4 > e.x &&
+            b.y < e.y + e.size &&
+            b.y + 4 > e.y
+          ) {
+            enemies.splice(j, 1);
+            bullets.splice(i, 1);
+            break;
+          }
+        }
+
+        if (b.x < 0 || b.y < 0 || b.x > canvas.width || b.y > canvas.height) {
+          bullets.splice(i, 1);
+        }
+      }
+    }
+
+    function moveEnemies() {
+      enemies.forEach((e) => {
+        if (e.direction === 'DOWN') e.y += e.speed;
+        if (e.y > canvas.height - e.size) {
+          e.direction = 'UP';
+        }
+        if (e.direction === 'UP') e.y -= e.speed;
+        if (e.y < 0) {
+          e.direction = 'DOWN';
+        }
+      });
+    }
+
+    function drawPlayer() {
+      ctx.fillStyle = 'lime';
+      ctx.fillRect(player.x, player.y, player.size, player.size);
+    }
+
+    function drawEnemies() {
+      ctx.fillStyle = 'red';
+      enemies.forEach((e) => ctx.fillRect(e.x, e.y, e.size, e.size));
+    }
+
+    function drawBullets() {
+      ctx.fillStyle = 'yellow';
+      bullets.forEach((b) => ctx.fillRect(b.x, b.y, 4, 4));
+    }
+
+    function drawGrid() {
+      ctx.strokeStyle = '#222';
+      for (let i = 0; i < tileCount; i++) {
+        ctx.beginPath();
+        ctx.moveTo(i * gridSize, 0);
+        ctx.lineTo(i * gridSize, canvas.height);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(0, i * gridSize);
+        ctx.lineTo(canvas.width, i * gridSize);
+        ctx.stroke();
+      }
+    }
+
+    function nextLevel() {
+      if (enemies.length === 0 && currentLevel < maxLevels) {
+        currentLevel++;
+        startLevel(currentLevel);
+      }
+    }
+
+    function gameLoop() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      drawGrid();
+      movePlayer();
+      shoot();
+      moveEnemies();
+      updateBullets();
+      drawPlayer();
+      drawEnemies();
+      drawBullets();
+      nextLevel();
+      requestAnimationFrame(gameLoop);
+    }
+
+    startLevel(currentLevel);
+    gameLoop();
+  </script>
+</body>
+</html>

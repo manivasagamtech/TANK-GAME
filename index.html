@@ -3,162 +3,132 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Hill Climb Racing - India Edition</title>
+  <title>Snake Game</title>
   <style>
-    html, body {
+    body {
+      background-color: #111;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
       margin: 0;
+      color: white;
+      font-family: monospace;
       overflow: hidden;
-      background: linear-gradient(to top, #87ceeb, #fff);
-      touch-action: none;
     }
     canvas {
-      display: block;
-      background: #8b4513;
+      background: #000;
+      border: 2px solid #0f0;
     }
-    .controls {
-      position: fixed;
-      bottom: 10px;
-      width: 100%;
-      display: flex;
-      justify-content: space-around;
-      z-index: 10;
-    }
-    .btn {
-      background: rgba(255,255,255,0.2);
-      border: 2px solid #fff;
-      color: #fff;
-      font-size: 22px;
-      padding: 20px;
-      border-radius: 50%;
-      width: 70px;
-      height: 70px;
-      text-align: center;
-      line-height: 30px;
-      user-select: none;
-      -webkit-user-select: none;
-    }
-    .btn:active {
-      background: rgba(255,255,255,0.4);
+    #score {
+      font-size: 20px;
+      margin-bottom: 10px;
     }
   </style>
 </head>
 <body>
-  <canvas id="gameCanvas"></canvas>
-  <div class="controls">
-    <div class="btn" id="btnLeft">⟲</div>
-    <div class="btn" id="btnAccel">🚀</div>
-    <div class="btn" id="btnRight">⟳</div>
-  </div>
+  <div id="score">Score: 0</div>
+  <canvas id="gameCanvas" width="400" height="400"></canvas>
 
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
   <script>
-    const { Engine, Render, Runner, Bodies, Composite, Body, Events } = Matter;
-
     const canvas = document.getElementById("gameCanvas");
-    const width = window.innerWidth;
-    const height = window.innerHeight;
-    canvas.width = width;
-    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    const scoreDisplay = document.getElementById("score");
 
-    const engine = Engine.create();
-    const world = engine.world;
+    const box = 20;
+    let snake = [{ x: 9 * box, y: 10 * box }];
+    let food = {
+      x: Math.floor(Math.random() * 20) * box,
+      y: Math.floor(Math.random() * 20) * box,
+    };
+    let direction = null;
+    let score = 0;
 
-    const render = Render.create({
-      canvas: canvas,
-      engine: engine,
-      options: {
-        width: width,
-        height: height,
-        wireframes: false,
-        background: "#87ceeb"
-      }
-    });
+    document.addEventListener("keydown", directionHandler);
 
-    Render.run(render);
-    const runner = Runner.create();
-    Runner.run(runner, engine);
-
-    // Generate hilly terrain
-    const terrain = [];
-    const segmentCount = 80;
-    const segmentWidth = 200;
-    let prevY = height - 100;
-
-    for (let i = 0; i < segmentCount; i++) {
-      const x1 = i * segmentWidth;
-      const y1 = prevY;
-      const x2 = (i + 1) * segmentWidth;
-      const y2 = height - 100 - Math.sin(i * 0.5) * 80;
-      const body = Bodies.rectangle(x1 + segmentWidth / 2, (y1 + y2) / 2, segmentWidth, 20, {
-        isStatic: true,
-        angle: Math.atan2(y2 - y1, segmentWidth),
-        render: { fillStyle: "#654321" }
-      });
-      terrain.push(body);
-      prevY = y2;
-    }
-    Composite.add(world, terrain);
-
-    // Jeep (body + wheels)
-    const jeepBody = Bodies.rectangle(300, height - 300, 120, 40, { render: { fillStyle: "#228B22" } });
-    const frontWheel = Bodies.circle(260, height - 260, 20, { friction: 1, render: { fillStyle: "#333" } });
-    const rearWheel = Bodies.circle(340, height - 260, 20, { friction: 1, render: { fillStyle: "#333" } });
-    const axleA = Matter.Constraint.create({ bodyA: jeepBody, bodyB: frontWheel, length: 0, stiffness: 0.8 });
-    const axleB = Matter.Constraint.create({ bodyA: jeepBody, bodyB: rearWheel, length: 0, stiffness: 0.8 });
-
-    Composite.add(world, [jeepBody, frontWheel, rearWheel, axleA, axleB]);
-
-    // Controls
-    let accelerating = false;
-    let tiltingLeft = false;
-    let tiltingRight = false;
-
-    function applyControls() {
-      if (accelerating) {
-        Body.applyForce(frontWheel, frontWheel.position, { x: 0.002, y: 0 });
-        Body.applyForce(rearWheel, rearWheel.position, { x: 0.002, y: 0 });
-      }
-      if (tiltingLeft) {
-        Body.setAngularVelocity(jeepBody, jeepBody.angularVelocity - 0.03);
-      }
-      if (tiltingRight) {
-        Body.setAngularVelocity(jeepBody, jeepBody.angularVelocity + 0.03);
-      }
+    function directionHandler(e) {
+      if (e.key === "ArrowLeft" && direction !== "RIGHT") direction = "LEFT";
+      else if (e.key === "ArrowUp" && direction !== "DOWN") direction = "UP";
+      else if (e.key === "ArrowRight" && direction !== "LEFT") direction = "RIGHT";
+      else if (e.key === "ArrowDown" && direction !== "UP") direction = "DOWN";
     }
 
-    // Keyboard
-    document.addEventListener("keydown", (e) => {
-      if (e.key === "ArrowUp") accelerating = true;
-      if (e.key === "ArrowLeft") tiltingLeft = true;
-      if (e.key === "ArrowRight") tiltingRight = true;
+    // Mobile swipe controls
+    let touchStartX = 0;
+    let touchStartY = 0;
+    canvas.addEventListener("touchstart", (e) => {
+      const t = e.touches[0];
+      touchStartX = t.clientX;
+      touchStartY = t.clientY;
     });
-    document.addEventListener("keyup", (e) => {
-      if (e.key === "ArrowUp") accelerating = false;
-      if (e.key === "ArrowLeft") tiltingLeft = false;
-      if (e.key === "ArrowRight") tiltingRight = false;
-    });
-
-    // Mobile buttons
-    document.getElementById("btnAccel").addEventListener("touchstart", () => accelerating = true);
-    document.getElementById("btnAccel").addEventListener("touchend", () => accelerating = false);
-    document.getElementById("btnLeft").addEventListener("touchstart", () => tiltingLeft = true);
-    document.getElementById("btnLeft").addEventListener("touchend", () => tiltingLeft = false);
-    document.getElementById("btnRight").addEventListener("touchstart", () => tiltingRight = true);
-    document.getElementById("btnRight").addEventListener("touchend", () => tiltingRight = false);
-
-    // Camera follow
-    Events.on(engine, "beforeUpdate", () => {
-      applyControls();
-      const offsetX = jeepBody.position.x - width / 2;
-      render.bounds.min.x = offsetX;
-      render.bounds.max.x = offsetX + width;
-      render.options.hasBounds = true;
+    canvas.addEventListener("touchend", (e) => {
+      const t = e.changedTouches[0];
+      const dx = t.clientX - touchStartX;
+      const dy = t.clientY - touchStartY;
+      if (Math.abs(dx) > Math.abs(dy)) {
+        direction = dx > 0 && direction !== "LEFT" ? "RIGHT" : "LEFT";
+      } else {
+        direction = dy > 0 && direction !== "UP" ? "DOWN" : "UP";
+      }
     });
 
-    window.addEventListener('resize', () => {
-      canvas.width = window.innerWidth;
-      canvas.height = window.innerHeight;
-    });
+    function collision(head, arr) {
+      for (let i = 0; i < arr.length; i++) {
+        if (head.x === arr[i].x && head.y === arr[i].y) return true;
+      }
+      return false;
+    }
+
+    function draw() {
+      ctx.fillStyle = "#000";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      for (let i = 0; i < snake.length; i++) {
+        ctx.fillStyle = i === 0 ? "#0f0" : "#0a0";
+        ctx.fillRect(snake[i].x, snake[i].y, box, box);
+      }
+
+      ctx.fillStyle = "red";
+      ctx.fillRect(food.x, food.y, box, box);
+
+      let headX = snake[0].x;
+      let headY = snake[0].y;
+
+      if (direction === "LEFT") headX -= box;
+      if (direction === "UP") headY -= box;
+      if (direction === "RIGHT") headX += box;
+      if (direction === "DOWN") headY += box;
+
+      if (headX === food.x && headY === food.y) {
+        score++;
+        scoreDisplay.textContent = "Score: " + score;
+        food = {
+          x: Math.floor(Math.random() * 20) * box,
+          y: Math.floor(Math.random() * 20) * box,
+        };
+      } else {
+        snake.pop();
+      }
+
+      const newHead = { x: headX, y: headY };
+
+      if (
+        headX < 0 ||
+        headY < 0 ||
+        headX >= canvas.width ||
+        headY >= canvas.height ||
+        collision(newHead, snake)
+      ) {
+        clearInterval(game);
+        alert("Game Over! Final Score: " + score);
+        document.location.reload();
+      }
+
+      snake.unshift(newHead);
+    }
+
+    const game = setInterval(draw, 100);
   </script>
 </body>
 </html>
